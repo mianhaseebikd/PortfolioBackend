@@ -11,12 +11,21 @@ dotenv.config();
 
 const app = express();
 
-const allowedOrigin = process.env.CORS_ORIGIN || "*";
+const allowedOrigins = (process.env.CORS_ORIGIN || "*")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 app.use((req, res, next) => {
   const requestOrigin = req.headers.origin;
-  const isWildcard = allowedOrigin === "*";
-  const originHeader = isWildcard ? (requestOrigin || "*") : allowedOrigin;
+  const isWildcard = allowedOrigins.includes("*");
+  let originHeader = allowedOrigins[0] || "*";
+
+  if (isWildcard) {
+    originHeader = requestOrigin || "*";
+  } else if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
+    originHeader = requestOrigin;
+  }
 
   res.header("Vary", "Origin");
   res.header("Access-Control-Allow-Origin", originHeader);
