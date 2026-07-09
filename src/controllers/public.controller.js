@@ -14,6 +14,12 @@ import { TimelineItem } from "../models/timeline.model.js";
 import { ApiError } from "../utils/ApiErrors.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import {
+  sendContactAutoReply,
+  sendContactNotification,
+  sendNewsletterOwnerAlert,
+  sendNewsletterWelcome,
+} from "../services/email.service.js";
 
 const getPublicContent = asyncHandler(async (_req, res) => {
   const [siteSettings, about, services, processBlocks, skillItems, companyTools, projects, testimonials, blogs, timelineItems, serviceCategories, projectCategories, blogCategories] =
@@ -73,10 +79,26 @@ const submitContactMessage = asyncHandler(async (req, res) => {
     source: "contact-form",
   });
 
+  const [ownerMail, autoReply] = await Promise.all([
+    sendContactNotification({ contact: saved, siteSettings }),
+    sendContactAutoReply({ contact: saved, siteSettings }),
+  ]);
+
   res
     .status(201)
     .json(
-      new ApiResponse(201, { ...saved.toObject(), notificationEmail: siteSettings?.notificationEmail || "" }, "Your message has been received")
+      new ApiResponse(
+        201,
+        {
+          ...saved.toObject(),
+          notificationEmail: siteSettings?.notificationEmail || "",
+          emailStatus: {
+            ownerNotified: ownerMail.sent,
+            autoReplySent: autoReply.sent,
+          },
+        },
+        "Your message has been received",
+      ),
     );
 });
 
@@ -93,9 +115,26 @@ const subscribeNewsletter = asyncHandler(async (req, res) => {
   if (existing) {
     existing.status = "active";
     await existing.save();
+    const [welcomeMail, ownerMail] = await Promise.all([
+      sendNewsletterWelcome({ subscriber: existing, siteSettings }),
+      sendNewsletterOwnerAlert({ subscriber: existing, siteSettings }),
+    ]);
     return res
       .status(200)
-      .json(new ApiResponse(200, { ...existing.toObject(), notificationEmail: siteSettings?.notificationEmail || "" }, "You are already subscribed"));
+      .json(
+        new ApiResponse(
+          200,
+          {
+            ...existing.toObject(),
+            notificationEmail: siteSettings?.notificationEmail || "",
+            emailStatus: {
+              welcomeSent: welcomeMail.sent,
+              ownerNotified: ownerMail.sent,
+            },
+          },
+          "You are already subscribed",
+        ),
+      );
   }
 
   const saved = await NewsletterSubscriber.create({
@@ -103,8 +142,24 @@ const subscribeNewsletter = asyncHandler(async (req, res) => {
     source: "newsletter-form",
   });
 
+  const [welcomeMail, ownerMail] = await Promise.all([
+    sendNewsletterWelcome({ subscriber: saved, siteSettings }),
+    sendNewsletterOwnerAlert({ subscriber: saved, siteSettings }),
+  ]);
+
   res.status(201).json(
-    new ApiResponse(201, { ...saved.toObject(), notificationEmail: siteSettings?.notificationEmail || "" }, "Subscribed successfully")
+    new ApiResponse(
+      201,
+      {
+        ...saved.toObject(),
+        notificationEmail: siteSettings?.notificationEmail || "",
+        emailStatus: {
+          welcomeSent: welcomeMail.sent,
+          ownerNotified: ownerMail.sent,
+        },
+      },
+      "Subscribed successfully",
+    ),
   );
 });
 

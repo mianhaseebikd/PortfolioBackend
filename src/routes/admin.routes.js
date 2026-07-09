@@ -34,6 +34,7 @@ import {
   removeCategory,
   updateCategory,
 } from "../controllers/category.controller.js";
+import { sendContactReplyEmail } from "../services/email.service.js";
 
 const router = Router();
 
@@ -143,7 +144,12 @@ router.post("/contacts/:id/reply", requireSectionAccess("contacts"), async (req,
 
     const siteSettings = await SiteSettings.findOne({ key: "main" }).lean();
     const replySubject = String(subject || `Re: ${contact.subject}`).trim();
-    const mailtoUrl = `mailto:${encodeURIComponent(contact.email)}?subject=${encodeURIComponent(replySubject)}&body=${encodeURIComponent(replyMessage)}`;
+    const emailResult = await sendContactReplyEmail({
+      contact,
+      replyMessage,
+      subject: replySubject,
+      siteSettings,
+    });
 
     contact.replyMessage = replyMessage;
     contact.repliedAt = new Date();
@@ -155,10 +161,10 @@ router.post("/contacts/:id/reply", requireSectionAccess("contacts"), async (req,
       success: true,
       data: {
         contact,
-        mailtoUrl,
+        emailStatus: { replySent: emailResult.sent, reason: emailResult.reason || "" },
         notificationEmail: siteSettings?.notificationEmail || "",
       },
-      message: "Reply prepared",
+      message: emailResult.sent ? "Reply sent by email" : "Reply saved. Configure SMTP to send emails automatically.",
     });
   } catch (error) {
     next(error);
