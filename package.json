@@ -8,6 +8,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "build": "echo 'No build required'",
     "dev": "nodemon --experimental-json-modules index.js"
   },
   "dependencies": {
